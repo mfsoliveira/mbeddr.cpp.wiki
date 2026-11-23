@@ -42,7 +42,30 @@ A. Gaps/bugs found in mbeddr.cpp itself — not fixed, only worked around or def
 19. **Orphaned `com.mbeddr.cpp.demos` model: no module descriptor, never loaded or migrated since 2018.**
     `solutions/com.mbeddr.cpp.demos/models/demo.mps` was added on 2018-06-15 in `1b1f563431` ("Added final demo module"), but that commit contains only the model file. The module descriptor `com.mbeddr.cpp.demos.msd` was never committed on any branch, and it was not git-ignored either. Nothing refers to the module: it is not in `.mps/modules.xml`, not in any build script, and no other model imports it. The only later change is the 2021 directory move (`7ea430f000` "moved cpp to main directory"), which did not change the file.
     Impact: MPS has never loaded the model, so every migration from 2018 to 2026.1 skipped it, and it still holds pre-migration data. Example: the old-format enum values `<property role="FysoG" value="public" />` at lines 735, 1611 and 1623, where migrated models use `2Ai0Gt9ODIs/public`. The model checker, tests and builds never see it, so it doesn't break anything, but it is dead code that looks like a maintained demo.
-    Handling: left as is for now. Options: (a) delete it, since it can be restored from git history; (b) restore it by writing a new `.msd`, adding it to the project, running the Migration Assistant and fixing the remaining errors. The state is identical on `main` (upstream 2026.1) a
+    Handling: left as is for now. Options: (a) delete it, since it can be restored from git history; (b) restore it by writing a new `.msd`, adding it to the project, running the Migration Assistant and fixing the remaining errors. The state is identical on `main` (upstream 2026.1)
+
+20. **`OperatorOverloadDeclaration` named `operator` triggers its own "reserved keyword" error.**
+    The checking rule `check_IIdentifierNamedConceptOperator` (`com.mbeddr.cpp.operator_overload.typesystem`) reports an error on every `IIdentifierNamedConcept` whose name is `operator`. `OperatorOverloadDeclaration` is itself an `IIdentifierNamedConcept`, and the older declarations store exactly that name (13 instances project-wide; newer ones are named `operatorOverload`). Result: 8 errors in `test.ex.com.mbeddr.cpp.operatorOverloading` (root `OperatorOverloading`). The 5 instances named `operator` in `test.ts…operatorOverloading@tests` don't trigger the rule; still to be understood.
+    Impact: real checker errors in a test model that is otherwise correct. On the old fork branch they only disappeared because the clang commit rewrote the fixture with new names; the rule was never fixed.
+    Handling: Fix the cause (exclude the declaration from the rule, or normalise the stored name) rather than renaming test data.
+
+21. **`assert-equals` on an `int` method result reports "type int is not a subtype of long double".**
+    `test.ex.com.mbeddr.cpp.methods`, root `Methods`, test case `TC1`: `assert-equals(1) someClass.someIntMethod() == 0;` where `someIntMethod()` returns the unsized C type `int`. The error comes from mbeddr's `typeof_StructuredBinOpAssertStatement` (`com.mbeddr.core.unittest.typesystem`). The `int32` and `boolean` variants in the same test don't fail.
+    Impact: 1 checker error in a test model; the cause (type-size configuration vs. the mbeddr unittest rule) has not been investigated yet.
+    Handling: first check whether it belongs to mbeddr.cpp or to upstream mbeddr.
+
+22. **`test.ts` fixture data errors that are not deliberate negative tests.**
+    Three checker errors in `test.ts.com.mbeddr.cpp` carry no `NodeErrorCheckOperation` marker:
+    - `dynamicmemory@tests`, root `NewDelete`: `new SomeClass(500)` calls a constructor declared without parameters ("wrong number of arguments. Expected: SomeClass()"). Present since the fixture was written in 2018 (`1a0b95a820`).
+    - `method@tests`, root `MethClassMemberSpecifier`: `inlineConstexprMethod()` declares return type `SomeClass` but has an empty body ("Return expected"). The test only asserts the constexpr warning.
+    - `templates@tests`, root `FunctionTemplates`: `identity <1> (...)` carries the error marker on the call, but the error ("argument must be a type") is reported on the child `TemplateValueArg`, so it stays unmarked.
+    Impact: the suite passes (221/221), but the checker never comes up clean for `test.ts`.
+    Handling:  fix the fixture data or move the marker to the node that actually gets the error.
+
+23. **Mapping label `constructorDeclToSignature` declares the wrong output concept.**
+    In `com.mbeddr.cpp.modules.gen` (`main@generator`), the label declares source and target concept `ClassConstructorDeclaration`, but its only three users are `$LOOP$` macros on `MethodPrototype` template nodes in the `ClassRecursion` template (header prototypes of protected, private and public constructors). The consumer in `mainCppModulesGen` reads it as `node<ClassConstructorDeclaration>`.
+    Impact: 3 errors "Label target is not compatible with template node". These are the only unsuppressed errors in `modules.gen`; every other one is suppressed template scaffolding. Unchanged since the 2018 code base (`c146f8ac9e`).
+    Handling: needs a decision on the label's target concept and on the consumer's cast.
 
 B. Bug that lives in mbeddr (upstream), not mbeddr.cpp — only worked around here
 
