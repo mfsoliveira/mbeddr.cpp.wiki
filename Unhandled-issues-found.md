@@ -11,6 +11,7 @@ A. Gaps/bugs found in mbeddr.cpp itself — not fixed, only worked around or def
 4. Generator: global-using declarations are always emitted as a group ahead of every namespace declaration — namespaces.mps, commit c4b51ee1be. Invalid C++ when the referenced namespace lives in the same file. namespaceGlobalUsing test case commented out pending this.
 
 5. Nullptr_tType/CPPImplementationModule.importsForHeader() exists and works correctly but is never called from any generator template — nullPointers.mps, commit 62aa36dc3b. Result: <cstddef> (and any other computed std header) never reaches generated output, so std::nullptr_t fails to compile. Explicit TODO left in the commit: wire importsForHeader() into the header-generation template, then restore nullptr_t constructor/field/tests.
+    *Status 2026-11-22:* upstream `52f54fe12e` ("Fix "not a subtype of node<IChunkDependency>"", 2026-09-30) fixed only the typing half, in the `com.mbeddr.cpp.modules` and `com.mbeddr.cpp.modules.gen` behavior models. Still missing on `main`: nothing in the generator calls `IUsageRequiresStdImport.importsForHeader()` (no reference in `main@generator.mps`), and there is no regression test. Both exist only on the old fork branch (`3e5d7f6d21`: generator call, `GenModuleCpp` editor change, test model `test.ex.com.mbeddr.cpp.importing`). To be re-implemented on the bug-fix branch.
 
 6. Cross-module dependency scanner never emits an #include when a base class lives in another module — classes.mps, commit 0d9d456ee35. Traced to InheritanceInstance not extending TypeWithDeclaration. Worked around by reordering classes into the same module; commit explicitly says "no big changes were made to the language" and flags a need for a dedicated cross-module-inheritance test plus a real language-level fix.
 
@@ -38,6 +39,10 @@ A. Gaps/bugs found in mbeddr.cpp itself — not fixed, only worked around or def
 
 18. Two MPS-generated Java files trigger uses or overrides a deprecated API javac notes (check_ArrayAttributeInitExpression_NonTypesystemRule.java, CPPImplementationModule_Constraints.java). Generated code, so not hand-editable — would need -Xlint:deprecation plus tracing back to whichever generator template/behavior implementation produced it. Low priority.
 
+19. **Orphaned `com.mbeddr.cpp.demos` model: no module descriptor, never loaded or migrated since 2018.**
+    `solutions/com.mbeddr.cpp.demos/models/demo.mps` was added on 2018-06-15 in `1b1f563431` ("Added final demo module"), but that commit contains only the model file. The module descriptor `com.mbeddr.cpp.demos.msd` was never committed on any branch, and it was not git-ignored either. Nothing refers to the module: it is not in `.mps/modules.xml`, not in any build script, and no other model imports it. The only later change is the 2021 directory move (`7ea430f000` "moved cpp to main directory"), which did not change the file.
+    Impact: MPS has never loaded the model, so every migration from 2018 to 2026.1 skipped it, and it still holds pre-migration data. Example: the old-format enum values `<property role="FysoG" value="public" />` at lines 735, 1611 and 1623, where migrated models use `2Ai0Gt9ODIs/public`. The model checker, tests and builds never see it, so it doesn't break anything, but it is dead code that looks like a maintained demo.
+    Handling: left as is for now. Options: (a) delete it, since it can be restored from git history; (b) restore it by writing a new `.msd`, adding it to the project, running the Migration Assistant and fixing the remaining errors. The state is identical on `main` (upstream 2026.1) a
 
 B. Bug that lives in mbeddr (upstream), not mbeddr.cpp — only worked around here
 
